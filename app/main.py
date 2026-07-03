@@ -1,20 +1,34 @@
 import os
-
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1 import chat
 from app.api.v1 import oss
+from app.api.v1 import sessions
 from app.common.logger import setup_logging
-
+from contextlib import asynccontextmanager
+from app.agents.email_agent import email_agent
 # 初始化日志配置
 setup_logging()
+
+from dotenv import load_dotenv
+load_dotenv()
+
+# 使用 lifespan 管理 checkpointer 生命周期
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # 启动时初始化 checkpointer 和 agent
+    await email_agent.init()
+    yield
+    # 停机时，关闭连接
+    await email_agent.close()
 
 app = FastAPI(
     title="Personal Chief API",
     description="私厨",
-    version="0.1.0"
+    version="0.1.0",
+    lifespan=lifespan
 )
 
 # 1. 配置跨域资源共享 (CORS)
@@ -30,6 +44,7 @@ app.add_middleware(
 # 2.挂载路由
 app.include_router(chat.router, prefix="/api/v1", tags=["对话"])
 app.include_router(oss.router, prefix="/api/v1", tags=["申请上传签名url"])
+app.include_router(sessions.router, prefix="/api/v1", tags=["会话管理"])
 
 # 3.挂载前端资源
 static_dir = os.path.join(os.path.dirname(__file__), "static")

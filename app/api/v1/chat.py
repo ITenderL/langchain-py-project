@@ -1,10 +1,18 @@
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
+from sse_starlette import EventSourceResponse
 
+from app.agents.email_agent import email_agent
 from app.agents.personal_chief import search_recipes, clear_messages, get_messages
 from app.models.schemas import ChatRequest
 
 router = APIRouter()
+
+
+@router.post("/chat/send", tags=["聊天"])
+async def send_chat(request: ChatRequest):
+    """发送聊天消息，使用 SSE 流式返回 Agent 响应。同时处理 HITL 中断决策。"""
+    return EventSourceResponse(email_agent.generate_sse(request.thread_id, request.message or "", request.interrupt_decision))
 
 
 @router.post("/chat/stream")
